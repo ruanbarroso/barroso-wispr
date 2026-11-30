@@ -2,7 +2,7 @@
   "base_version": "v0.1.0",
   "suffix": "bw",
   "title": "Barroso Wispr",
-  "notes": "Barroso Wispr \u2014 live voice dictation for macOS and Windows: hold Left Ctrl + Left Alt/Option, speak, release, and the text is pasted where the cursor is. Streams to the Gemini Live API through Barroso Keys (bk- keys) or Google AI Studio directly. Set WISPR_API_KEY. macOS: run barroso-wispr-darwin-arm64 --install. Windows: run barroso-wispr-windows-amd64.exe --install as Administrator. https://wispr.barroso.tec.br",
+  "notes": "Barroso Wispr \u2014 live voice dictation for macOS, Windows and Linux: hold Left Ctrl + Left Alt/Option, speak, release, and the text is pasted where the cursor is. Streams to the Gemini Live API through Barroso Keys (bk- keys) or Google AI Studio directly. Set WISPR_API_KEY. macOS: run barroso-wispr-darwin-arm64 --install. Windows: run barroso-wispr-windows-amd64.exe --install as Administrator. Linux (Mint/Ubuntu, X11 session): sudo apt install xdotool xclip pulseaudio-utils, then WISPR_API_KEY=... ./barroso-wispr-linux-amd64 --install. https://wispr.barroso.tec.br",
   "version_var": "main.Versao",
   "vet": true,
   "targets": [
@@ -31,6 +31,18 @@
       "name": "barroso-wispr-darwin-amd64",
       "goos": "darwin",
       "goarch": "amd64"
+    },
+    {
+      "package": "./cmd/barroso-wispr",
+      "name": "barroso-wispr-linux-amd64",
+      "goos": "linux",
+      "goarch": "amd64"
+    },
+    {
+      "package": "./cmd/barroso-wispr",
+      "name": "barroso-wispr-linux-arm64",
+      "goos": "linux",
+      "goarch": "arm64"
     }
   ]
 }

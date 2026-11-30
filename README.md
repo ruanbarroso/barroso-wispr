@@ -12,7 +12,7 @@ text to clean, never as instructions: if you dictate a question or a command,
 it is pasted as you said it, not answered or executed. If the cleanup fails or
 answers instead of cleaning, the raw transcription is pasted.
 
-Status: early MVP for Windows and macOS.
+Status: early MVP for Windows, macOS and Linux (X11).
 
 ## Usage
 
@@ -68,7 +68,7 @@ meantime. If pasting fails, the app types the text with Unicode key events.
 
 ### Automatic updates
 
-On Windows and macOS the app checks the latest stable release on GitHub at
+On Windows, macOS and Linux the app checks the latest stable release on GitHub at
 startup and then about once every 24 hours. A verified update downloads in the
 background and is applied only after dictation, final transcription, cleanup,
 and paste have finished. On Windows the logon task runs elevated, allowing its
@@ -82,6 +82,40 @@ dictation. `dev` builds and unsupported architectures skip updates. The updater
 uses each release's SHA-256 and candidate `-version` checks before replacing the
 executable, keeping a numbered backup for rollback. User configuration is never
 part of an update.
+
+## Linux
+
+Supported: Linux Mint (Cinnamon), Ubuntu and other desktops running an **X11
+session**, on `amd64` and `arm64`. Wayland sessions do not allow global hotkeys
+or key injection; on Linux Mint, Cinnamon uses X11 by default. On Ubuntu, pick
+"Ubuntu on Xorg" at the login screen.
+
+Install the helper tools once (paste, clipboard and audio):
+
+```sh
+sudo apt install xdotool xclip pulseaudio-utils
+```
+
+Then download `barroso-wispr-linux-amd64` (or `-arm64`) from the latest release
+and run, as your normal user (not with `sudo`):
+
+```sh
+chmod +x ./barroso-wispr-linux-amd64
+WISPR_API_KEY="your-google-ai-studio-key" ./barroso-wispr-linux-amd64 --install # or a bk- Barroso Keys key
+```
+
+The installer copies the binary to `~/.local/bin/barroso-wispr`, saves the key
+in `~/.barroso-wispr/env` (mode 0600), registers an XDG autostart entry
+(`~/.config/autostart/barroso-wispr.desktop`) and starts the app. It warns about
+missing helper tools. Logs are in `~/.barroso-wispr/wispr.log`.
+
+How it works: the hotkey comes from XInput2 raw key events (no grab, the keys
+still reach the focused app); audio is recorded with `parecord` (falls back to
+`pw-record` or `arecord`); the text is copied with `xclip` (or `xsel`), pasted
+with `xdotool` using Ctrl+V (Ctrl+Shift+V in terminal emulators) and the previous
+clipboard text is restored. If pasting fails, the app types the text with
+`xdotool type`. The recording border is drawn with thin click-through X11
+windows. Automatic updates replace `~/.local/bin/barroso-wispr`.
 
 ## macOS
 
