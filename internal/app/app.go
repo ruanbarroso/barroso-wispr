@@ -51,6 +51,9 @@ type Deps struct {
 	// Transcrever é a reserva: transcreve o áudio inteiro do ditado de uma vez
 	// quando a Live não devolve texto. Opcional.
 	Transcrever func(ctx context.Context, pcm []byte) (string, error)
+	// SalvarAudio guarda o áudio do último ditado em disco, para poder
+	// reprocessá-lo se algo der errado. Opcional.
+	SalvarAudio func(pcm []byte) error
 }
 
 // diagnosticavel é a sessão que sabe resumir o que o servidor mandou.
@@ -445,7 +448,7 @@ func (a *App) iniciar(g *gravacao) {
 			if g.bytesAud >= minDitadoBytes && g.detector.falaConfirmada() {
 				g.sessaoIniciada = true
 				confirmadaAgora = true
-				if a.d.Transcrever != nil {
+				if a.guardaAudio() {
 					for _, bloco := range g.pendente {
 						g.audio = append(g.audio, bloco...)
 					}
@@ -454,7 +457,7 @@ func (a *App) iniciar(g *gravacao) {
 				g.pendente = limitarPreRoll(g.pendente, preRollMaxBytes)
 			}
 		} else {
-			if a.d.Transcrever != nil {
+			if a.guardaAudio() {
 				g.audio = append(g.audio, b...)
 			}
 			if g.sessao == nil {
@@ -707,14 +710,24 @@ func (a *App) encerrar(g *gravacao, entregar bool) {
 		a.reportarUso(g)
 		return
 	}
+	a.salvarAudio(g)
 	quieto, teto := esperaFinal(solto.Sub(g.inicio))
 	cru, err := s.Finalizar(g.ctx, quieto, teto)
 	a.reportarUso(g)
 	if err != nil && cru == "" {
 		a.logf("transcrição: %v", err)
 	}
+	g.mu.Lock()
+	caiu = g.caiu
+	g.mu.Unlock()
 	if cru == "" {
-		cru = a.reserva(g, s)
+		cru = a.reserva(g, s, "")
+	} else if caiu || err != nil {
+		// A Live caiu no meio: o parcial é só o começo. Transcreve o áudio
+		// inteiro pela reserva e fica com o texto mais completo.
+		if r := a.reserva(g, s, cru); len(r) > len(cru) {
+			cru = r
+		}
 	}
 	tCru := time.Since(solto)
 	if cru == "" {
@@ -735,14 +748,15 @@ const minReserva = 16000 * 2 / 2
 // reserva transcreve o áudio inteiro do ditado quando a Live terminou sem
 // texto. Em 2026-10-25 19:49 a Live abriu, recebeu 3 s de fala e não devolveu
 // nada: com a borda acesa o usuário falou, e o texto tem de sair.
-func (a *App) reserva(g *gravacao, s Sessao) string {
+//
+// parcial é o texto que a Live já devolveu antes de cair ("" se nada veio).
+func (a *App) reserva(g *gravacao, s Sessao, parcial string) string {
 	diag := ""
 	if d, ok := s.(diagnosticavel); ok {
 		diag = " (" + d.Diagnostico() + ")"
 	}
 	g.mu.Lock()
 	pcm := g.audio
-	g.audio = nil
 	g.mu.Unlock()
 	if a.d.Transcrever == nil || len(pcm) < minReserva {
 		if diag != "" {
@@ -750,8 +764,12 @@ func (a *App) reserva(g *gravacao, s Sessao) string {
 		}
 		return ""
 	}
-	a.logf("Live sem texto%s; transcrevendo %v de áudio pela reserva", diag,
-		(time.Duration(len(pcm)) * time.Second / 32000).Round(100*time.Millisecond))
+	dur := (time.Duration(len(pcm)) * time.Second / 32000).Round(100 * time.Millisecond)
+	if parcial != "" {
+		a.logf("Live caiu com texto parcial (%d chars)%s; transcrevendo %v de áudio pela reserva", len(parcial), diag, dur)
+	} else {
+		a.logf("Live sem texto%s; transcrevendo %v de áudio pela reserva", diag, dur)
+	}
 	ctx, cancel := context.WithTimeout(g.ctx, 60*time.Second)
 	defer cancel()
 	t0 := time.Now()
@@ -762,6 +780,25 @@ func (a *App) reserva(g *gravacao, s Sessao) string {
 	}
 	a.logf("reserva em %v", time.Since(t0).Round(time.Millisecond))
 	return strings.TrimSpace(texto)
+}
+
+// guardaAudio diz se o PCM do ditado precisa ser acumulado em memória.
+func (a *App) guardaAudio() bool { return a.d.Transcrever != nil || a.d.SalvarAudio != nil }
+
+// salvarAudio grava o áudio do ditado em disco antes de qualquer transcrição.
+func (a *App) salvarAudio(g *gravacao) {
+	if a.d.SalvarAudio == nil {
+		return
+	}
+	g.mu.Lock()
+	pcm := append([]byte(nil), g.audio...)
+	g.mu.Unlock()
+	if len(pcm) == 0 {
+		return
+	}
+	if err := a.d.SalvarAudio(pcm); err != nil {
+		a.logf("não consegui salvar o áudio: %v", err)
+	}
 }
 
 // entregar guarda o texto do ditado no lote e, se ele era o último pendente,

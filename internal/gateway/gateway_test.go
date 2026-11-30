@@ -16,12 +16,17 @@ func TestLiveTokenReadsServedModelHeader(t *testing.T) {
 		if r.Header.Get("User-Agent") != UserAgent {
 			t.Errorf("user-agent %q", r.Header.Get("User-Agent"))
 		}
-		var req map[string]string
+		var req map[string]any
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Fatal(err)
 		}
 		if req["model"] != "barroso-audio-stream" {
 			t.Errorf("request model %q", req["model"])
+		}
+		// Sem expira_em o gateway usa 120 s e o Google derruba a sessão aberta
+		// quando o token vence (ditado cortado em ~90 s).
+		if v, _ := req["expira_em"].(float64); int(v) != ValidadeTokenLive || ValidadeTokenLive < 900 {
+			t.Errorf("expira_em = %v, want %d (>= 900)", req["expira_em"], ValidadeTokenLive)
 		}
 		w.Header().Set("x-served-model", "gemini-3.5-transcribe-live")
 		w.Header().Set("Content-Type", "application/json")

@@ -55,6 +55,10 @@ func NovoGoogle(apiKey, modeloLive string) *Cliente {
 	return c
 }
 
+// ValidadeTokenLive é a vida, em segundos, pedida para o token Live: tem de
+// cobrir o aquecimento mais o ditado mais longo (a gravação para em 15 min).
+const ValidadeTokenLive = 1800
+
 // Token é o que o live-token devolve. Servido vem do header x-served-model:
 // o modelo REAL que atendeu, necessário para montar o setup da sessão.
 type Token struct {
@@ -140,7 +144,11 @@ func (c *Cliente) LiveToken(ctx context.Context, model string) (Token, error) {
 	if c.Google {
 		return c.liveTokenGoogle(ctx)
 	}
-	resp, err := c.post(ctx, "/audio/live-token", map[string]any{"model": model})
+	// expira_em: o gateway dá 120 s de vida ao token, contados da EMISSÃO, e o
+	// Google derruba a sessão aberta quando ele vence ("auth token has
+	// expired"). Com o token aquecido antes do ditado, uma fala de ~90 s era
+	// cortada no meio (2026-11-30 15:27, 92 s). 30 min é o teto do Google.
+	resp, err := c.post(ctx, "/audio/live-token", map[string]any{"model": model, "expira_em": ValidadeTokenLive})
 	if err != nil {
 		return Token{}, err
 	}

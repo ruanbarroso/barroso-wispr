@@ -934,3 +934,39 @@ func TestBordaETomSaemSemEsperarPelaFala(t *testing.T) {
 		t.Fatal("colou texto sem ter fala")
 	}
 }
+
+// Queda no meio do ditado (token vencido, 2026-11-30): o parcial não basta; o
+// áudio inteiro vai para a reserva e o texto completo é colado. O áudio
+// também é salvo em disco antes de qualquer transcrição.
+func TestQuedaNoMeioRecuperaTextoCompletoPelaReserva(t *testing.T) {
+	sess := &sessaoQueCai{}
+	colado := make(chan string, 1)
+	a := newAppTest(t, sess, func(s string) error { colado <- s; return nil })
+	a.d.Chat = chatEco{}
+	a.d.Microfone = &micComAudio{pcm: pcmSinteticoFalado(2 * time.Second)}
+	recebido := 0
+	a.d.Transcrever = func(_ context.Context, pcm []byte) (string, error) {
+		recebido = len(pcm)
+		return "só o começo e também o resto da fala", nil
+	}
+	salvo := 0
+	a.d.SalvarAudio = func(pcm []byte) error { salvo = len(pcm); return nil }
+	a.comecar()
+	a.mu.Lock()
+	g := a.rec
+	a.mu.Unlock()
+	<-g.pronta
+	sess.derrubar()
+	go a.parar(true)
+	select {
+	case got := <-colado:
+		if got != "só o começo e também o resto da fala" {
+			t.Fatalf("colado = %q", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("texto completo não foi colado")
+	}
+	if recebido != 64000 || salvo != 64000 {
+		t.Fatalf("reserva recebeu %d, salvo %d; want 64000", recebido, salvo)
+	}
+}

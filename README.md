@@ -177,6 +177,15 @@ The app requests the next Live token in advance, at startup and after each
 dictation, with up to three parallel attempts when the gateway is slow, so the
 session opens quickly when you press the hotkey. If the Live session returns no
 text, the whole recording is transcribed in one request with the fallback model.
+The same happens when the Live session drops mid-dictation: the whole recording
+is transcribed again and the longer text is pasted instead of only the partial.
+
+Live tokens requested from the gateway are valid for 30 minutes (`expira_em`).
+Without it the gateway used 120 s counted from issuance, and Google closed open
+sessions with "auth token has expired", cutting dictations after about 90 s.
+
+The audio of the last dictation is saved to `~/.barroso-wispr/ultimo.wav`
+(overwritten on each dictation) so it can be reprocessed if anything fails.
 
 ```powershell
 [Environment]::SetEnvironmentVariable("WISPR_API_KEY", "your-google-ai-studio-key", "User")

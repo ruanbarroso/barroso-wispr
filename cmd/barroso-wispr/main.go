@@ -171,6 +171,10 @@ func run() int {
 		Transcrever: func(ctx context.Context, pcm []byte) (string, error) {
 			return gw.Transcrever(ctx, dest.STTModel, gateway.WAV(pcm, plataforma.TaxaAmostras))
 		},
+		SalvarAudio: func(pcm []byte) error {
+			// Último ditado, para reprocessar se a transcrição falhar.
+			return os.WriteFile(filepath.Join(config.Home(), "ultimo.wav"), gateway.WAV(pcm, plataforma.TaxaAmostras), 0o600)
+		},
 		BeepReady:         plataforma.BeepReady,
 		BeepDone:          plataforma.BeepDone,
 		BeepErro:          plataforma.BeepErro,
