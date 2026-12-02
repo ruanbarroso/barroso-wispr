@@ -42,7 +42,7 @@ type Preferencias struct {
 // Modelos fixos por backend. O free tier e a qualidade do Live Google foram
 // conferidos no pricing e na sonda de 2026-10-22.
 const (
-	ModeloVozBarroso   = "barroso-audio-stream"
+	ModeloVozBarroso   = "barroso-stt-stream"
 	ModeloQuickBarroso = "barroso-quick"
 	ModeloVozGoogle    = "gemini-3.5-transcribe-live"
 	ModeloQuickGoogle  = "gemini-3.5-flash-lite"

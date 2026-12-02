@@ -167,7 +167,7 @@ Set exactly one environment variable: `WISPR_API_KEY`. The backend is selected
 from the key prefix; there is no URL or provider setting:
 
 - Keys starting with `bk-` use `https://keys.barroso.tec.br/v1`, voice model
-  `barroso-audio-stream` (the gateway selects the real chain model via
+  `barroso-stt-stream` (the gateway selects the real chain model via
   `x-served-model`), cleanup model `barroso-quick` and fallback transcription
   model `barroso-stt`.
 - Any other key is sent to Google AI Studio. Create a key at
