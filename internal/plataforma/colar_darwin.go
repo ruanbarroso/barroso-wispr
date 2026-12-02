@@ -154,8 +154,12 @@ func colarPasteboard(texto string, d *DiagnosticoColagem) error {
 			return
 		}
 		d.ClipboardSeqAntes = objc.Send[int64](pb, objc.RegisterName("changeCount"))
-		// Não restaurar o pasteboard: os testes mostraram que isso fazia ditados
-		// subsequentes serem colados vazios no Chrome.
+		// Guarda tudo o que o usuário tinha copiado (texto, imagem, arquivos...)
+		// para devolver depois do Command+V.
+		anterior, errCopia := copiarPasteboard(pb)
+		if errCopia != nil {
+			d.ClipboardReadError = errCopia.Error()
+		}
 		if err = gravarPasteboard(pb, texto, true); err != nil {
 			d.Etapa = "gravar texto no pasteboard"
 			return
@@ -168,18 +172,31 @@ func colarPasteboard(texto string, d *DiagnosticoColagem) error {
 			return
 		}
 		d.ClipboardVerificado = true
+		seqDitado := d.ClipboardSeqDepois
+		// Devolve o conteúdo anterior se o ditado ainda é o dono do pasteboard;
+		// se o usuário copiou algo novo no intervalo, o pasteboard já é dele.
+		restaurar := func() {
+			if errCopia != nil || objc.Send[int64](pb, objc.RegisterName("changeCount")) != seqDitado {
+				return
+			}
+			if e := anterior.restaurar(pb); e != nil {
+				d.ClipboardRestoreError = e.Error()
+			}
+		}
 		d.FocoNoEnvio = FocoAtual()
 		campoAntes := verificarCampoFocado(d.FocoNoEnvio.PID)
 		d.Etapa = "enviar Command+V"
 		d.EventosPaste = enviarCommandVDiagnostico()
 		if d.EventosPaste != 4 {
 			err = fmt.Errorf("apenas %d/4 eventos Command+V foram criados", d.EventosPaste)
+			restaurar()
 			return
 		}
 		time.Sleep(esperaColarMac)
 		d.FocoDepois = FocoAtual()
 		campoDepois := verificarCampoFocado(d.FocoNoEnvio.PID)
 		resultado := compararCampo(campoAntes, campoDepois, texto)
+		restaurar()
 		d.VerificacaoCampo = resultado.resumo()
 		d.InsercaoConfirmada = resultado.TextoPresente
 		d.ClipboardSeqDepois = objc.Send[int64](pb, objc.RegisterName("changeCount"))

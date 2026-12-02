@@ -62,9 +62,9 @@ single PowerShell process), so the task can read the same credential after
 sign-in. The app continues to read the key from the installing user's
 environment and never stores it in its config or task definition.
 
-On Windows the text is pasted with Ctrl+V. The previous clipboard content is
-saved and restored after pasting, unless you copied something else in the
-meantime. If pasting fails, the app types the text with Unicode key events.
+On Windows the text is pasted with Ctrl+V. The previous clipboard content (all
+formats) is saved and restored after pasting, unless you copied something else
+in the meantime. If pasting fails, the app types the text with Unicode key events.
 
 ### Automatic updates
 
@@ -113,7 +113,8 @@ How it works: the hotkey comes from XInput2 raw key events (no grab, the keys
 still reach the focused app); audio is recorded with `parecord` (falls back to
 `pw-record` or `arecord`); the text is copied with `xclip` (or `xsel`), pasted
 with `xdotool` using Ctrl+V (Ctrl+Shift+V in terminal emulators) and the previous
-clipboard text is restored. If pasting fails, the app types the text with
+clipboard (a PNG image if there was one, otherwise the text) is restored unless
+you copied something else in the meantime. If pasting fails, the app types the text with
 `xdotool type`. The recording border is drawn with thin click-through X11
 windows. Automatic updates replace `~/.local/bin/barroso-wispr`.
 
@@ -144,9 +145,12 @@ signing is unavailable, it falls back to ad-hoc signing and macOS may ask for
 the permissions again after an update. Do not run `--install` with `sudo`.
 
 The text is pasted with Command+V through the pasteboard, which is marked
-transient so clipboard managers ignore it. The previous pasteboard content is
-**not** restored: restoring it made Chrome paste empty text from the second
-dictation on. After pasting, the app reads the focused field through the
+transient so clipboard managers ignore it. After pasting, the previous
+pasteboard content (every item and type: text, images, files, RTF, app-private
+types) is put back, unless you copied something else in the meantime. Earlier
+versions skipped this because a text-only restore made Chrome paste empty text
+from the second dictation on; the restore now happens only after the paste
+confirmation wait. After pasting, the app reads the focused field through the
 Accessibility API and logs whether the insertion was confirmed. If pasting
 fails, it types the text with Unicode key events.
 

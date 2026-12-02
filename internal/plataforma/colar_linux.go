@@ -64,7 +64,7 @@ func colarClipboardX11(texto string, d *DiagnosticoColagem) error {
 	d.FocoDepoisDaEspera = FocoAtual()
 	// Com Ctrl/Alt ainda físicos o Ctrl+V seria outro atalho; --clearmodifiers
 	// do xdotool solta os modificadores durante o envio.
-	anterior, errLeitura := lerClipboardX11()
+	anterior, errLeitura := copiarClipboardX11()
 	if errLeitura != nil {
 		d.ClipboardReadError = errLeitura.Error()
 	}
@@ -87,7 +87,7 @@ func colarClipboardX11(texto string, d *DiagnosticoColagem) error {
 	ignorarTeclasPor(1500 * time.Millisecond)
 	if out, err := exec.Command("xdotool", "key", "--clearmodifiers", combinacao).CombinedOutput(); err != nil {
 		if errLeitura == nil {
-			if e := gravarClipboardX11(anterior); e != nil {
+			if e := anterior.restaurar(); e != nil {
 				d.ClipboardRestoreError = e.Error()
 			}
 		}
@@ -99,7 +99,7 @@ func colarClipboardX11(texto string, d *DiagnosticoColagem) error {
 	// Só devolve o conteúdo anterior se o clipboard ainda é o ditado.
 	if errLeitura == nil {
 		if atual, err := lerClipboardX11(); err == nil && atual == texto {
-			if e := gravarClipboardX11(anterior); e != nil {
+			if e := anterior.restaurar(); e != nil {
 				d.ClipboardRestoreError = e.Error()
 			}
 		}
@@ -111,16 +111,26 @@ func colarClipboardX11(texto string, d *DiagnosticoColagem) error {
 // gravarClipboardX11 entrega o texto ao clipboard. xclip/xsel ficam vivos
 // como dono da seleção, por isso o processo é solto sem esperar o fim.
 func gravarClipboardX11(texto string) error {
+	return gravarClipboardX11Alvo([]byte(texto), "")
+}
+
+// gravarClipboardX11Alvo grava bytes no clipboard com o alvo (tipo MIME) dado;
+// alvo vazio é texto.
+func gravarClipboardX11Alvo(dados []byte, alvo string) error {
 	var cmd *exec.Cmd
 	switch {
 	case existe("xclip"):
-		cmd = exec.Command("xclip", "-selection", "clipboard", "-i")
-	case existe("xsel"):
+		args := []string{"-selection", "clipboard", "-i"}
+		if alvo != "" {
+			args = append([]string{"-t", alvo}, args...)
+		}
+		cmd = exec.Command("xclip", args...)
+	case existe("xsel") && alvo == "":
 		cmd = exec.Command("xsel", "--clipboard", "--input")
 	default:
 		return errors.New("instale xclip: sudo apt install xclip")
 	}
-	cmd.Stdin = strings.NewReader(texto)
+	cmd.Stdin = bytes.NewReader(dados)
 	cmd.Stdout, cmd.Stderr = nil, nil
 	if err := cmd.Start(); err != nil {
 		return err
@@ -162,4 +172,62 @@ func lerClipboardX11() (string, error) {
 func existe(nome string) bool {
 	_, err := exec.LookPath(nome)
 	return err == nil
+}
+
+// copiaClipboardX11 é o conteúdo anterior do clipboard. O xclip só serve um
+// alvo por processo, então guarda-se um: imagem PNG se houver, senão texto.
+// Outros formatos (HTML, lista de arquivos) não voltam.
+type copiaClipboardX11 struct {
+	alvo  string // "" = texto
+	dados []byte
+}
+
+func (c copiaClipboardX11) restaurar() error {
+	return gravarClipboardX11Alvo(c.dados, c.alvo)
+}
+
+const maxCopiaClipboardX11 = 64 << 20
+
+func copiarClipboardX11() (copiaClipboardX11, error) {
+	if existe("xclip") {
+		if alvos, err := saidaComTempo(exec.Command("xclip", "-selection", "clipboard", "-t", "TARGETS", "-o")); err == nil {
+			for _, a := range strings.Fields(string(alvos)) {
+				if a == "image/png" {
+					img, err := saidaComTempo(exec.Command("xclip", "-selection", "clipboard", "-t", "image/png", "-o"))
+					if err != nil {
+						return copiaClipboardX11{}, err
+					}
+					if len(img) > maxCopiaClipboardX11 {
+						return copiaClipboardX11{}, errors.New("clipboard grande demais para copiar")
+					}
+					return copiaClipboardX11{alvo: "image/png", dados: img}, nil
+				}
+			}
+		}
+	}
+	texto, err := lerClipboardX11()
+	if err != nil {
+		return copiaClipboardX11{}, err
+	}
+	return copiaClipboardX11{dados: []byte(texto)}, nil
+}
+
+func saidaComTempo(cmd *exec.Cmd) ([]byte, error) {
+	var out, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &stderr
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			return nil, errors.New(strings.TrimSpace(err.Error() + ": " + stderr.String()))
+		}
+		return out.Bytes(), nil
+	case <-time.After(2 * time.Second):
+		_ = cmd.Process.Kill()
+		return nil, errors.New("tempo esgotado lendo o clipboard")
+	}
 }
